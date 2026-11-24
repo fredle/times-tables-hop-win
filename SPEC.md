@@ -18,13 +18,17 @@ Young children can say an answer long before they can type one, and times tables
 - Score, best score per game and the chosen tables are saved on the PC
 - Block puzzle mode for the same four games: three blocks in a tray each carry a question, saying a block's answer drops it onto an 8x8 board, full rows and columns clear, no timer, three swaps a game ("swap" by voice or button), game over when nothing fits
 - Listening stops whenever no game is being played, and a microphone indicator shows when it is on
+- "What comes next?" game: a short number sequence with the next number missing; say or type it
+- Spelling game: a word is given and the child spells it out letter by letter, by voice or keyboard, with hints as in the web version
+- "Mend the bridge" as a third way to play, alongside Cross the road and Block puzzle, for the games the web version allows it with
+- Speed setting on the start screen: Relaxed, Normal or Speedy
 
 ## Non-goals
 
 - No accounts, analytics or purchases
 - No cloud speech service and no audio leaving the PC
 - No voiceprint or speaker check in 1.0
-- No letter-sound (phonics) recognition in 1.0
+- No letter-sound (phonics) recognition and no "Record sounds" tool in 1.0
 - No embedded web view: the game is drawn natively
 
 ## Evidence of demand

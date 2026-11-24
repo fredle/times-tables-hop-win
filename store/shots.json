@@ -1,0 +1,7 @@
+{ "accent": "#1F7A3A",
+  "scenes": [
+    { "name": "1-ready", "title": "Pick a game and the tables", "body": "Numbers, letters, words, patterns, times tables and spelling, each played three ways." },
+    { "name": "2-road", "title": "Say the answer, the frog hops", "body": "Speech is recognised on the PC, so the frog jumps the moment the answer is heard." },
+    { "name": "3-blocks", "title": "A block puzzle with no timer", "body": "Say the answer on a block to drop it on the board and clear rows and columns." },
+    { "name": "4-results", "title": "Spelling on the bridge", "body": "Spot the misspelt word, spell it out loud or type it, and beat your best score." }
+  ] }

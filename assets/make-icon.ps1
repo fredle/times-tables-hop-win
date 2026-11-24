@@ -14,8 +14,8 @@ Add-Type -AssemblyName System.Drawing
 
 # The tile's gradient, top-left to bottom-right: the app's accent, lighter to
 # deeper. Keep them close in hue; the mark on top is white.
-$TileTop    = [System.Drawing.Color]::FromArgb(255, 74, 134, 255)
-$TileBottom = [System.Drawing.Color]::FromArgb(255, 29, 79, 196)
+$TileTop    = [System.Drawing.Color]::FromArgb(255, 61, 170, 90)
+$TileBottom = [System.Drawing.Color]::FromArgb(255, 31, 122, 58)
 
 function New-RoundRect([single]$x, [single]$y, [single]$w, [single]$h, [single]$r) {
     $p = [System.Drawing.Drawing2D.GraphicsPath]::new()
@@ -33,13 +33,22 @@ function New-RoundRect([single]$x, [single]$y, [single]$w, [single]$h, [single]$
 # no thin lines, no more than three elements.
 #   $g      the Graphics to draw on (anti-aliased)
 #   $left, $top, $size   the square the mark must stay inside
-# Replace the placeholder below (a plain ring) with the app's own mark.
+# The mark: a frog's head seen from the front, a wide body with two eyes
+# bulging on top, the pupils cut out in the tile's colour.
 function Draw-Mark($g, [single]$left, [single]$top, [single]$size) {
-    $white = [System.Drawing.Color]::White
-    $pen = [System.Drawing.Pen]::new($white, [single]($size * 0.14))
-    $inset = $size * 0.12
-    $g.DrawEllipse($pen, $left + $inset, $top + $inset, $size - 2 * $inset, $size - 2 * $inset)
-    $pen.Dispose()
+    $white = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::White)
+    $pupil = [System.Drawing.SolidBrush]::new($TileBottom)
+    $s = $size
+    # Head: a wide oval in the lower part of the square.
+    $g.FillEllipse($white, $left + $s * 0.04, $top + $s * 0.32, $s * 0.92, $s * 0.60)
+    # Eyes: two round bumps on top of the head.
+    $eye = $s * 0.42
+    foreach ($cx in @(0.26, 0.74)) {
+        $g.FillEllipse($white, $left + $s * $cx - $eye / 2, $top + $s * 0.08, $eye, $eye)
+        $p = $s * 0.20
+        $g.FillEllipse($pupil, $left + $s * $cx - $p / 2, $top + $s * 0.08 + $eye / 2 - $p / 2, $p, $p)
+    }
+    $white.Dispose(); $pupil.Dispose()
 }
 
 # ------------------------------------------------------- Factory plumbing

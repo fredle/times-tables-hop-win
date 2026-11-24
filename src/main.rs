@@ -8,6 +8,16 @@
 #![windows_subsystem = "windows"]
 
 mod app;
+mod blocks;
+mod game;
+mod hints;
+mod next;
+mod numbers;
+mod reading;
+mod rng;
+mod scene;
+mod speech;
+mod spelling;
 mod settings;
 mod shots;
 mod theme;

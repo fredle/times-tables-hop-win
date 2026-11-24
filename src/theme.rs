@@ -89,14 +89,14 @@ const fn hex(rgb: u32) -> Color32 {
 const LIGHT: Palette = Palette {
     bg: hex(0xF5F6F8),
     surface: hex(0xFFFFFF),
-    hover: hex(0xF3F6FB),
+    hover: hex(0xF2F6F3),
     border: hex(0xE2E5EB),
     text: hex(0x1A1C22),
     muted: hex(0x5F6471),
-    accent: hex(0x2563EB),
-    accent_text: hex(0x1D4FC4),
+    accent: hex(0x1F7A3A),
+    accent_text: hex(0x1A6B32),
     on_accent: hex(0xFFFFFF),
-    accent_soft: hex(0xE8EFFD),
+    accent_soft: hex(0xE2F2E6),
     control: hex(0xFFFFFF),
     control_hover: hex(0xEFF1F5),
     track: hex(0xE9EBF0),
@@ -115,10 +115,10 @@ const DARK: Palette = Palette {
     border: hex(0x2C2F3A),
     text: hex(0xEAECF1),
     muted: hex(0x989DAB),
-    accent: hex(0x6E9BFF),
-    accent_text: hex(0x9DBBFF),
-    on_accent: hex(0x10131A),
-    accent_soft: hex(0x1F2B47),
+    accent: hex(0x5BC877),
+    accent_text: hex(0x7DD895),
+    on_accent: hex(0x0E1A12),
+    accent_soft: hex(0x1A3323),
     control: hex(0x23262F),
     control_hover: hex(0x2C303B),
     track: hex(0x2E313C),
@@ -149,8 +149,9 @@ fn visuals(p: Palette, mut v: egui::Visuals) -> egui::Visuals {
     v.hyperlink_color = p.accent_text;
     v.warn_fg_color = p.warn;
     v.error_fg_color = p.error;
-    v.selection.bg_fill = p.accent;
-    v.selection.stroke = Stroke::new(1.0, p.on_accent);
+    // Also the focus ring of text boxes, so it must show on a surface.
+    v.selection.bg_fill = p.accent_soft;
+    v.selection.stroke = Stroke::new(1.5, p.accent);
     v.slider_trailing_fill = true;
     v.handle_shape = egui::style::HandleShape::Circle;
 
@@ -327,6 +328,18 @@ pub enum Icon {
     Plus,
     Folder,
     Retry,
+    /// A microphone.
+    Mic,
+    /// A keyboard, for typed answers.
+    Keyboard,
+    /// A chevron pointing left, for going back.
+    Back,
+    /// Two arrows chasing each other, for swapping blocks.
+    Swap,
+    /// A light bulb, for hints.
+    Hint,
+    /// A filled heart, for a life.
+    Heart,
 }
 
 pub fn paint_icon(painter: &egui::Painter, centre: Pos2, icon: Icon, color: Color32) {
@@ -375,7 +388,159 @@ pub fn paint_icon(painter: &egui::Painter, centre: Pos2, icon: Icon, color: Colo
             painter.line_segment([end, end + vec2(-0.5, -4.0)], stroke);
             painter.line_segment([end, end + vec2(-4.0, 0.5)], stroke);
         }
+        Icon::Mic => {
+            let head = Rect::from_center_size(c + vec2(0.0, -2.5), vec2(6.0, 10.0));
+            painter.rect_filled(head, 3, color);
+            let cup: Vec<Pos2> = (0..=12)
+                .map(|i| {
+                    let a = std::f32::consts::PI * i as f32 / 12.0;
+                    c + vec2(-a.cos() * 5.5, -1.0 + a.sin() * 5.0)
+                })
+                .collect();
+            painter.add(Shape::line(cup, stroke));
+            painter.line_segment([c + vec2(0.0, 4.0), c + vec2(0.0, 7.0)], stroke);
+        }
+        Icon::Keyboard => {
+            let body = Rect::from_center_size(c, vec2(16.0, 11.0));
+            painter.rect_stroke(body, 2, stroke, StrokeKind::Middle);
+            for row in 0..2 {
+                for col in 0..4 {
+                    let p = body.left_top() + vec2(3.5 + col as f32 * 3.0, 3.0 + row as f32 * 2.6);
+                    painter.circle_filled(p, 0.8, color);
+                }
+            }
+            painter.line_segment([c + vec2(-3.5, 3.3), c + vec2(3.5, 3.3)], stroke);
+        }
+        Icon::Back => {
+            let points = vec![c + vec2(2.5, -5.0), c + vec2(-2.5, 0.0), c + vec2(2.5, 5.0)];
+            painter.add(Shape::line(points, Stroke::new(2.0, color)));
+        }
+        Icon::Swap => {
+            let r = 5.5;
+            for half in [0.0f32, std::f32::consts::PI] {
+                let points: Vec<Pos2> = (0..=10)
+                    .map(|i| {
+                        let a = half + 0.35 + i as f32 / 10.0 * 2.4;
+                        c + vec2(a.cos() * r, a.sin() * r)
+                    })
+                    .collect();
+                let end = points[points.len() - 1];
+                let a = half + 0.35 + 2.4;
+                let tangent = vec2(-a.sin(), a.cos());
+                let normal = vec2(a.cos(), a.sin());
+                painter.add(Shape::line(points, stroke));
+                painter.add(Shape::convex_polygon(
+                    vec![end + tangent * 2.8, end + normal * 2.6, end - normal * 2.6],
+                    color,
+                    Stroke::NONE,
+                ));
+            }
+        }
+        Icon::Hint => {
+            painter.circle_stroke(c + vec2(0.0, -2.0), 4.8, stroke);
+            painter.line_segment([c + vec2(-2.2, 4.5), c + vec2(2.2, 4.5)], stroke);
+            painter.line_segment([c + vec2(-1.6, 6.8), c + vec2(1.6, 6.8)], stroke);
+        }
+        Icon::Heart => {
+            let r = 3.6;
+            painter.circle_filled(c + vec2(-r + 0.4, -1.6), r, color);
+            painter.circle_filled(c + vec2(r - 0.4, -1.6), r, color);
+            painter.add(Shape::convex_polygon(
+                vec![c + vec2(-6.8, -0.4), c + vec2(6.8, -0.4), c + vec2(0.0, 7.0)],
+                color,
+                Stroke::NONE,
+            ));
+        }
     }
+}
+
+/// A quiet button with a drawn icon before its label.
+pub fn icon_text_button(ui: &mut egui::Ui, icon: Icon, text: &str, p: Palette, enabled: bool) -> egui::Response {
+    let font = FontId::new(BODY_SIZE, FontFamily::Proportional);
+    let fg = if enabled { p.text } else { p.muted };
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, fg);
+    let size = vec2(galley.size().x + 44.0, CONTROL_HEIGHT);
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let (rect, response) = ui.allocate_exact_size(size, sense);
+    let fill = if enabled && response.hovered() { p.control_hover } else { p.control };
+    ui.painter().rect_filled(rect, CONTROL_RADIUS, fill);
+    ui.painter().rect_stroke(rect, CONTROL_RADIUS, Stroke::new(1.0, p.border), StrokeKind::Inside);
+    paint_icon(ui.painter(), pos2(rect.left() + 18.0, rect.center().y), icon, fg);
+    ui.painter().galley(pos2(rect.left() + 32.0, rect.center().y - galley.size().y / 2.0), galley, fg);
+    if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
+}
+
+/// A square toggle, for picking times tables: filled with the accent when on.
+pub fn toggle_tile(ui: &mut egui::Ui, text: &str, on: bool, enabled: bool, size: Vec2, p: Palette) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
+    let (fill, fg, stroke) = if !enabled {
+        (p.bg, p.muted, Stroke::new(1.0, p.border))
+    } else if on {
+        (p.accent, p.on_accent, Stroke::NONE)
+    } else if response.hovered() {
+        (p.control_hover, p.text, Stroke::new(1.0, p.border))
+    } else {
+        (p.control, p.text, Stroke::new(1.0, p.border))
+    };
+    ui.painter().rect_filled(rect, CONTROL_RADIUS, fill);
+    if stroke != Stroke::NONE {
+        ui.painter().rect_stroke(rect, CONTROL_RADIUS, stroke, StrokeKind::Inside);
+    }
+    let galley = truncated(ui.painter(), text, FontId::new(14.0, semibold()), fg, rect.width() - 10.0);
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, fg);
+    if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
+}
+
+/// Whether the microphone is on, where the child is looking: a dot and a
+/// word in a pill.
+pub fn mic_pill(ui: &mut egui::Ui, text: &str, fg: Color32, bg: Color32, dot: Color32, pulse: f32) -> egui::Response {
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), FontId::new(13.0, semibold()), fg);
+    let size = vec2(galley.size().x + 52.0, 30.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    ui.painter().rect_filled(rect, 15, bg);
+    paint_icon(ui.painter(), pos2(rect.left() + 16.0, rect.center().y), Icon::Mic, fg);
+    ui.painter().circle_filled(pos2(rect.left() + 32.0, rect.center().y), 4.0 + pulse * 1.5, dot);
+    ui.painter().galley(pos2(rect.left() + 42.0, rect.center().y - galley.size().y / 2.0), galley, fg);
+    response
+}
+
+/// A small number with its label above, for the score line.
+pub fn stat(ui: &mut egui::Ui, label: &str, value: &str, p: Palette) {
+    let small = ui.painter().layout_no_wrap(label.to_owned(), FontId::new(SMALL_SIZE, FontFamily::Proportional), p.muted);
+    let big = ui.painter().layout_no_wrap(value.to_owned(), FontId::new(20.0, semibold()), p.text);
+    let w = small.size().x.max(big.size().x).max(28.0);
+    let (rect, response) = ui.allocate_exact_size(vec2(w, 42.0), Sense::hover());
+    ui.painter().galley(rect.left_top(), small, p.muted);
+    ui.painter().galley(pos2(rect.left(), rect.top() + 16.0), big, p.text);
+    let _ = response;
+}
+
+/// Three small icons in a row under a label: lives or swaps left.
+pub fn counters(ui: &mut egui::Ui, label: &str, icon: Icon, on: u32, color: Color32, p: Palette) {
+    let small = ui.painter().layout_no_wrap(label.to_owned(), FontId::new(SMALL_SIZE, FontFamily::Proportional), p.muted);
+    let (rect, _) = ui.allocate_exact_size(vec2(66.0, 42.0), Sense::hover());
+    ui.painter().galley(rect.left_top(), small, p.muted);
+    for i in 0..3u32 {
+        let c = pos2(rect.left() + 9.0 + i as f32 * 22.0, rect.top() + 29.0);
+        paint_icon(ui.painter(), c, icon, if i < on { color } else { p.track });
+    }
+}
+
+/// A rounded track filled to `fraction` in `color`.
+pub fn meter(painter: &egui::Painter, rect: Rect, fraction: f32, color: Color32, p: Palette) {
+    let radius = rect.height() / 2.0;
+    painter.rect_filled(rect, radius, p.track);
+    let fill = Rect::from_min_size(rect.min, vec2(rect.width() * fraction.clamp(0.0, 1.0), rect.height()));
+    if fill.width() > 0.5 {
+        painter.rect_filled(fill, radius, color);
+    }
+}
+
+/// Size of the question a child reads in the game.
+pub const QUESTION_SIZE: f32 = 52.0;
+
+pub fn question_font(size: f32) -> FontId {
+    FontId::new(size, semibold())
 }
 
 /// A round, borderless icon button with a soft hover disc.
