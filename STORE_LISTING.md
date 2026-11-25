@@ -72,7 +72,9 @@ Category: Education. Subcategory: Kids and family (Games: Educational as an alte
 
 Stored locally: the chosen game, way to play, speed and times tables, the best score for each game, and the automatic update setting, in %LOCALAPPDATA%\TimesTablesHop\settings.json. While a game listens, a small file with the game's word list is written to the Windows temporary folder for the speech recogniser.
 
-Network: the only network call is the update check against the app's GitHub Releases, about once a day, which can be turned off in the window. Speech recognition runs on the PC through Windows' own recogniser with a list of the game's words; no audio, transcript or score leaves the computer. No telemetry, analytics, accounts or advertising.
+Network: the update check against the app's GitHub Releases, about once a day, which can be turned off in the window; and, only when a grown-up chooses to send one, an anonymous feedback note (behind a parental gate) to feedback.leatham.net. Speech recognition runs on the PC through Windows' own recogniser with a list of the game's words; no audio, transcript or score leaves the computer. No telemetry, analytics, accounts or advertising.
+
+Privacy policy: https://github.com/fredle/times-tables-hop-win/blob/main/PRIVACY.md
 
 ## Screenshots
 
