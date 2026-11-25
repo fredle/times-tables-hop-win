@@ -12,27 +12,32 @@ pub struct Heard {
     /// A second reading of the number before it ("66" may be "six, six"),
     /// not something else that was said.
     pub repeat: bool,
+    /// Not the answer itself but a number that sounds like it (40 for 14).
+    pub near: bool,
 }
 
 fn unit(word: &str) -> Option<u64> {
     Some(match word {
         "zero" | "oh" => 0,
-        "one" | "won" => 1,
-        "two" | "to" | "too" => 2,
+        // Things speech-to-text commonly hears instead of a lone number. In a
+        // number game nobody is saying "sex", so a word that sounds like a
+        // number is read as that number.
+        "one" | "won" | "wan" => 1,
+        "two" | "to" | "too" | "tu" => 2,
         "three" | "tree" | "free" => 3,
-        "four" | "for" | "fore" => 4,
-        "five" => 5,
-        "six" => 6,
-        "seven" => 7,
-        "eight" | "ate" => 8,
-        "nine" | "nein" => 9,
-        "ten" => 10,
+        "four" | "for" | "fore" | "far" => 4,
+        "five" | "fife" | "fiver" => 5,
+        "six" | "sex" | "sax" | "sick" | "sicks" | "sics" | "seks" => 6,
+        "seven" | "sevin" => 7,
+        "eight" | "ate" | "ape" => 8,
+        "nine" | "nein" | "nan" => 9,
+        "ten" | "tin" | "tan" => 10,
         "eleven" => 11,
         "twelve" => 12,
         "thirteen" => 13,
         "fourteen" => 14,
         "fifteen" => 15,
-        "sixteen" => 16,
+        "sixteen" | "sexteen" | "sixtine" => 16,
         "seventeen" => 17,
         "eighteen" => 18,
         "nineteen" => 19,
@@ -42,11 +47,11 @@ fn unit(word: &str) -> Option<u64> {
 
 fn tens(word: &str) -> Option<u64> {
     Some(match word {
-        "twenty" => 20,
-        "thirty" => 30,
+        "twenty" | "twendy" => 20,
+        "thirty" | "dirty" => 30,
         "forty" | "fourty" => 40,
         "fifty" => 50,
-        "sixty" => 60,
+        "sixty" | "sexty" | "sexy" => 60,
         "seventy" => 70,
         "eighty" => 80,
         "ninety" => 90,
@@ -108,7 +113,7 @@ pub fn extract_numbers(text: &str) -> Vec<Heard> {
     let mut last = Last::None;
     fn flush(out: &mut Vec<Heard>, cur: &mut u64, last: &mut Last) {
         if *last != Last::None {
-            out.push(Heard { value: *cur, open: false, repeat: false });
+            out.push(Heard { value: *cur, open: false, repeat: false, near: false });
         }
         *cur = 0;
         *last = Last::None;
@@ -120,9 +125,9 @@ pub fn extract_numbers(text: &str) -> Vec<Heard> {
             flush(&mut out, &mut cur, &mut last);
             // Live transcripts can show "50" for a moment before it becomes "56".
             let v: u64 = tok.parse().unwrap_or(u64::MAX);
-            out.push(Heard { value: v, open: is_last_token && v >= 20 && v % 10 == 0, repeat: false });
+            out.push(Heard { value: v, open: is_last_token && v >= 20 && v % 10 == 0, repeat: false, near: false });
             if let Some(part) = repeated_part(tok) {
-                out.push(Heard { value: part, open: false, repeat: true });
+                out.push(Heard { value: part, open: false, repeat: true, near: false });
             }
         } else if let Some(v) = unit(tok) {
             if v > 0 && v < 10 && last == Last::Tens {
@@ -154,6 +159,10 @@ pub fn extract_numbers(text: &str) -> Vec<Heard> {
                 cur = 100; // "a hundred"
             }
             last = Last::Hundred;
+        } else if tok == "teen" && last == Last::Unit && (3..=9).contains(&cur) {
+            // "six teen" / "sex teen": the recogniser split "sixteen" in two.
+            cur += 10;
+            last = Last::Teen;
         } else if tok == "and" && last == Last::Hundred && !is_last_token {
             // "one hundred and eight": keep going
         } else {
@@ -167,6 +176,17 @@ pub fn extract_numbers(text: &str) -> Vec<Heard> {
         end.open = true;
     }
     out
+}
+
+/// Numbers a recogniser easily hears in place of `n`: "fourteen" and
+/// "forty" sound alike, so 14 <-> 40, 15 <-> 50 and so on (also 114 <-> 140).
+pub fn sounds_like(n: u64) -> Option<u64> {
+    let (hundreds, rest) = (n - n % 100, n % 100);
+    match rest {
+        13..=19 => Some(hundreds + (rest - 10) * 10),
+        30..=90 if rest % 10 == 0 => Some(hundreds + rest / 10 + 10),
+        _ => None,
+    }
 }
 
 /// What a child said, judged against a number answer.
@@ -190,8 +210,23 @@ pub const MAX_DIFFERENT: usize = 2;
 /// is a guess and does not count. Numbers that are part of the question
 /// (`shown`, the 3 and 4 of "3 x 4") are allowed, so reading the question
 /// aloud is not a guess.
+///
+/// When no reading holds the answer exactly, a number that sounds like it
+/// (40 for 14, see `sounds_like`) counts too; the hit then has `near` set.
 pub fn judge_numbers<S: AsRef<str>>(texts: &[S], answer: u64, shown: &[u64], max_different: usize) -> Judgement {
+    judge_numbers_near(texts, answer, shown, max_different, true)
+}
+
+/// `judge_numbers`, with sound-alikes counted only when `near` is true.
+pub fn judge_numbers_near<S: AsRef<str>>(
+    texts: &[S],
+    answer: u64,
+    shown: &[u64],
+    max_different: usize,
+    near: bool,
+) -> Judgement {
     let mut guessed = false;
+    let mut readings: Vec<Vec<Heard>> = Vec::new();
     let mut last = None;
     let list = texts.iter().map(AsRef::as_ref).filter(|t| !t.trim().is_empty());
     for (i, text) in list.enumerate() {
@@ -213,6 +248,14 @@ pub fn judge_numbers<S: AsRef<str>>(texts: &[S], answer: u64, shown: &[u64], max
         }
         if let Some(hit) = nums.iter().find(|n| n.value == answer) {
             return Judgement { hit: Some(*hit), guess: false, last };
+        }
+        readings.push(nums);
+    }
+    if near && let Some(alike) = sounds_like(answer) {
+        for nums in &readings {
+            if let Some(hit) = nums.iter().find(|n| n.value == alike) {
+                return Judgement { hit: Some(Heard { near: true, ..*hit }), guess: false, last };
+            }
         }
     }
     Judgement { hit: None, guess: guessed, last }
@@ -376,6 +419,43 @@ mod tests {
     fn reading_the_question_aloud_is_not_a_guess() {
         assert_eq!(hit(&["three times four is twelve"], 12, &[3, 4]), Some(12));
         assert_eq!(hit(&["three times four is twelve"], 12, &[]), None);
+    }
+
+    #[test]
+    fn words_that_only_sound_like_numbers_are_read_as_numbers() {
+        assert_eq!(values("sex"), [6]);
+        assert_eq!(values("forty sex"), [46]);
+        assert_eq!(values("sexy"), [60]);
+        assert_eq!(values("sexty three"), [63]);
+        assert_eq!(values("sex teen"), [16]);
+        assert_eq!(values("six teen"), [16]);
+        assert_eq!(values("sexteen"), [16]);
+        assert_eq!(hit(&["sex"], 6, &[]), Some(6));
+    }
+
+    #[test]
+    fn sound_alike_teens_and_tens_count_as_the_answer() {
+        assert_eq!(sounds_like(14), Some(40));
+        assert_eq!(sounds_like(40), Some(14));
+        assert_eq!(sounds_like(114), Some(140));
+        assert_eq!(sounds_like(12), None);
+        assert_eq!(sounds_like(20), None);
+        assert_eq!(sounds_like(42), None);
+        assert_eq!(hit(&["forty"], 14, &[]), Some(40));
+        assert!(judge_numbers(&["forty"], 14, &[], MAX_DIFFERENT).hit.unwrap().near);
+        assert_eq!(hit(&["fourteen"], 40, &[]), Some(14));
+        assert_eq!(hit(&["sixty"], 16, &[]), Some(60));
+        assert_eq!(hit(&["one hundred and forty"], 114, &[]), Some(140));
+        // Only those pairs: 41 is not 14, 42 is not 24.
+        assert_eq!(hit(&["forty one"], 14, &[]), None);
+        assert_eq!(hit(&["forty two"], 24, &[]), None);
+        // An exact answer in any reading beats a sound-alike in the first.
+        assert!(!judge_numbers(&["forty", "fourteen"], 14, &[], MAX_DIFFERENT).hit.unwrap().near);
+        // "forty" may still be growing into "forty four", so it stays open.
+        assert!(judge_numbers(&["forty"], 14, &[], MAX_DIFFERENT).hit.unwrap().open);
+        assert_eq!(judge_numbers_near(&["forty"], 14, &[], MAX_DIFFERENT, false).hit, None);
+        // A run of numbers is still a guess.
+        assert_eq!(hit(&["thirty forty fifty"], 14, &[]), None);
     }
 
     #[test]

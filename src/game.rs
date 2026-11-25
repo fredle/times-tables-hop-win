@@ -1790,17 +1790,27 @@ impl Play {
             last = texts.first().map(|t| reading::normalise(t).rsplit(' ').next().unwrap_or("").to_owned());
         } else {
             let shown: Vec<u64> = pieces.iter().flat_map(|(_, q)| q.shown_numbers()).collect();
-            for (i, q) in &pieces {
-                let Some(answer) = q.number_answer() else { continue };
-                let r = numbers::judge_numbers(texts, answer, &shown, numbers::MAX_DIFFERENT);
-                guess |= r.guess;
-                last = r.last.map(|v| v.to_string());
-                let Some(hit) = r.hit else { continue };
-                // "forty" might be about to become "forty-two", another block's answer.
-                if hit.open && !is_final && !settled {
-                    wait = true;
-                } else {
-                    found = Some(*i);
+            // An exact answer on any block wins over a sound-alike (40 for
+            // 14) on another, so try every block exactly first.
+            for near in [false, true] {
+                for (i, q) in &pieces {
+                    let Some(answer) = q.number_answer() else { continue };
+                    let r = numbers::judge_numbers_near(texts, answer, &shown, numbers::MAX_DIFFERENT, near);
+                    guess |= r.guess;
+                    last = r.last.map(|v| v.to_string());
+                    let Some(hit) = r.hit else { continue };
+                    if near && !hit.near {
+                        continue;
+                    }
+                    // "forty" might be about to become "forty-two", another block's answer.
+                    if hit.open && !is_final && !settled {
+                        wait = true;
+                    } else {
+                        found = Some(*i);
+                        break;
+                    }
+                }
+                if found.is_some() || wait {
                     break;
                 }
             }
