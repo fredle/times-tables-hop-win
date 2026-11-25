@@ -9,6 +9,7 @@
 
 mod app;
 mod blocks;
+mod feedback;
 mod game;
 mod hints;
 mod next;

@@ -57,6 +57,8 @@ pub struct App {
     settings: crate::settings::Settings,
     version: String,
     shots: Option<Shots>,
+    /// "What would make this better?", behind a grown-ups' gate.
+    feedback: crate::feedback::Feedback,
     voice: Box<dyn Voice>,
     voice_state: VoiceState,
     /// Some word back from the recogniser yet (from the check at start).
@@ -95,6 +97,7 @@ impl App {
             settings: crate::settings::load(),
             version: crate::update::current_version(),
             shots,
+            feedback: crate::feedback::Feedback::grown_ups_only(),
             voice,
             voice_state: VoiceState::Off,
             voice_checked: false,
@@ -722,6 +725,11 @@ impl App {
                         .font(theme::small())
                         .color(p.muted),
                 );
+                // Not during a game, so a child at play isn't tempted by it.
+                if self.play.is_none() {
+                    ui.add_space(8.0);
+                    self.feedback.link(ui);
+                }
             });
         });
     }
@@ -769,6 +777,7 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(p.bg).inner_margin(egui::Margin::same(16)))
             .show(ui_root, |ui| self.main_ui(ui));
+        self.feedback.show(&ctx, &self.version, self.shots.is_some());
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

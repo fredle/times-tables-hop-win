@@ -2413,6 +2413,7 @@ dependencies = [
  "eframe",
  "serde",
  "serde_json",
+ "ureq",
  "velopack",
  "windows",
  "windows-collections",
