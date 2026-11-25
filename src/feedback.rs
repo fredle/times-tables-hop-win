@@ -5,6 +5,9 @@
 //! The server URL is baked in at scaffold time from app-factory's
 //! `config.json` `feedbackUrl`. When that was empty the link is not shown.
 //!
+//! It needs only `theme::palette`, `theme::card` and `theme::semibold` from
+//! the app's theme, so it also fits apps whose theme predates the template.
+//!
 //! Apps for children use `Feedback::grown_ups_only()`: the link then reads
 //! "For grown-ups" and the box opens behind a sum a child can't do (two
 //! two-digit numbers multiplied), as app stores expect of a parental gate.
@@ -20,6 +23,34 @@ const URL: &str = "https://feedback.leatham.net/v1/feedback";
 const APP: &str = "times-tables-hop-win";
 const MAX_CHARS: usize = 2000;
 
+fn small() -> egui::FontId {
+    egui::FontId::new(12.5, egui::FontFamily::Proportional)
+}
+
+fn title() -> egui::FontId {
+    egui::FontId::new(20.0, theme::semibold())
+}
+
+fn primary_button<'a>(p: theme::Palette, text: &str, enabled: bool, width: f32) -> egui::Button<'a> {
+    let label = egui::RichText::new(text)
+        .family(theme::semibold())
+        .size(15.0)
+        .color(if enabled { p.on_accent } else { p.muted });
+    egui::Button::new(label)
+        .fill(if enabled { p.accent } else { p.track })
+        .stroke(egui::Stroke::NONE)
+        .corner_radius(10)
+        .min_size(egui::vec2(width, 40.0))
+}
+
+fn secondary_button<'a>(p: theme::Palette, text: &str) -> egui::Button<'a> {
+    egui::Button::new(egui::RichText::new(text).color(p.text))
+        .fill(p.control)
+        .stroke(egui::Stroke::new(1.0, p.border))
+        .corner_radius(8)
+        .min_size(egui::vec2(0.0, 32.0))
+}
+
 pub fn enabled() -> bool {
     URL.starts_with("http")
 }
@@ -34,11 +65,49 @@ enum State {
     Sent,
 }
 
+/// The box's words. English by default; a translated app passes its own
+/// with `Feedback::set_texts` (and again whenever its language changes).
+#[derive(Clone, Copy)]
+pub struct Texts {
+    pub link: &'static str,
+    pub title: &'static str,
+    pub intro: &'static str,
+    pub hint: &'static str,
+    pub send: &'static str,
+    pub sending: &'static str,
+    pub cancel: &'static str,
+    pub close: &'static str,
+    pub thanks: &'static str,
+    pub failed: &'static str,
+}
+
+impl Texts {
+    pub const ENGLISH: Texts = Texts {
+        link: "What would make this better?",
+        title: "What would make this better?",
+        intro: "Something missing, confusing or annoying? Tell the developer. Only your note and the app version are sent, never your name or email.",
+        hint: "It would be better if...",
+        send: "Send",
+        sending: "Sending...",
+        cancel: "Cancel",
+        close: "Close",
+        thanks: "Thank you. Every note is read.",
+        failed: "Couldn't send it. Check your connection and try again.",
+    };
+}
+
+impl Default for Texts {
+    fn default() -> Self {
+        Self::ENGLISH
+    }
+}
+
 #[derive(Default)]
 pub struct Feedback {
     state: State,
     text: String,
     gated: bool,
+    texts: Texts,
 }
 
 /// Two numbers from 13 to 29, different each time the gate opens.
@@ -58,8 +127,15 @@ pub fn gate_passes(a: u32, b: u32, answer: &str) -> bool {
 
 impl Feedback {
     /// For apps used by children: a grown-ups' link and a gate before the box.
+    #[allow(dead_code)]
     pub fn grown_ups_only() -> Self {
         Self { gated: true, ..Default::default() }
+    }
+
+    /// Words for a translated app; see `Texts`.
+    #[allow(dead_code)]
+    pub fn set_texts(&mut self, texts: Texts) {
+        self.texts = texts;
     }
 
     /// The footer link. Draws nothing when no server was configured.
@@ -67,11 +143,10 @@ impl Feedback {
         if !enabled() {
             return;
         }
-        let p = theme::palette(ui.ctx());
-        let label = if self.gated { "For grown-ups: what would make this better?" } else { "What would make this better?" };
+        let label = if self.gated { "For grown-ups: what would make this better?" } else { self.texts.link };
         let text = egui::RichText::new(label)
-            .font(theme::small())
-            .color(p.accent_text);
+            .font(small())
+            .color(ui.visuals().hyperlink_color);
         if ui
             .add(egui::Label::new(text).sense(egui::Sense::click()))
             .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -103,7 +178,7 @@ impl Feedback {
                 Ok(Ok(())) => self.state = State::Sent,
                 Ok(Err(_)) | Err(mpsc::TryRecvError::Disconnected) => {
                     self.state = State::Editing {
-                        error: Some("Couldn't send it. Check your connection and try again.".into()),
+                        error: Some(self.texts.failed.into()),
                     }
                 }
                 Err(mpsc::TryRecvError::Empty) => {}
@@ -114,6 +189,7 @@ impl Feedback {
         }
 
         let p = theme::palette(ctx);
+        let t = self.texts;
         let mut close = false;
         let mut send = false;
         let mut gate_try = false;
@@ -123,8 +199,8 @@ impl Feedback {
                 // Fits the window down to its minimum width.
                 ui.set_width((ui.ctx().content_rect().width() - 80.0).clamp(240.0, 380.0));
                 ui.label(
-                    egui::RichText::new("What would make this better?")
-                        .font(theme::title())
+                    egui::RichText::new(t.title)
+                        .font(title())
                         .color(p.text),
                 );
                 ui.add_space(4.0);
@@ -147,44 +223,38 @@ impl Feedback {
                         ui.add_space(6.0);
                         ui.label(
                             egui::RichText::new("That's not it. Here's another one.")
-                                .font(theme::small())
+                                .font(small())
                                 .color(p.error),
                         );
                     }
                     ui.add_space(14.0);
                     ui.horizontal(|ui| {
                         let ready = !answer.trim().is_empty();
-                        if ui.add(theme::primary_button(p, "Continue", ready, 120.0)).clicked() || (enter && ready) {
+                        if ui.add(primary_button(p, "Continue", ready, 120.0)).clicked() || (enter && ready) {
                             gate_try = true;
                         }
-                        if ui.add(theme::secondary_button(p, "Cancel")).clicked() {
+                        if ui.add(secondary_button(p, "Cancel")).clicked() {
                             close = true;
                         }
                     });
                     return;
                 }
                 if let State::Sent = self.state {
-                    ui.label(egui::RichText::new("Thank you. Every note is read.").color(p.muted));
+                    ui.label(egui::RichText::new(t.thanks).color(p.muted));
                     ui.add_space(16.0);
-                    if ui.add(theme::primary_button(p, "Close", true, ui.available_width())).clicked() {
+                    if ui.add(primary_button(p, t.close, true, ui.available_width())).clicked() {
                         close = true;
                     }
                     return;
                 }
 
-                ui.label(
-                    egui::RichText::new(
-                        "Something missing, confusing or annoying? Tell the developer. \
-                         Only your note and the app version are sent, never your name or email.",
-                    )
-                    .color(p.muted),
-                );
+                ui.label(egui::RichText::new(t.intro).color(p.muted));
                 ui.add_space(12.0);
                 let sending = matches!(self.state, State::Sending(_));
                 let note = ui.add_enabled(
                     !sending,
                     egui::TextEdit::multiline(&mut self.text)
-                        .hint_text("It would be better if...")
+                        .hint_text(t.hint)
                         .char_limit(MAX_CHARS)
                         .desired_rows(4)
                         .desired_width(f32::INFINITY),
@@ -194,16 +264,16 @@ impl Feedback {
                 }
                 if let State::Editing { error: Some(e) } = &self.state {
                     ui.add_space(6.0);
-                    ui.label(egui::RichText::new(e).font(theme::small()).color(p.error));
+                    ui.label(egui::RichText::new(e).font(small()).color(p.error));
                 }
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
                     let ready = !sending && !self.text.trim().is_empty();
-                    let label = if sending { "Sending..." } else { "Send" };
-                    if ui.add(theme::primary_button(p, label, ready, 120.0)).clicked() {
+                    let label = if sending { t.sending } else { t.send };
+                    if ui.add(primary_button(p, label, ready, 120.0)).clicked() {
                         send = true;
                     }
-                    if ui.add_enabled(!sending, theme::secondary_button(p, "Cancel")).clicked() {
+                    if ui.add_enabled(!sending, secondary_button(p, t.cancel)).clicked() {
                         close = true;
                     }
                 });
