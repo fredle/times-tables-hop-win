@@ -23,7 +23,7 @@ computer. The microphone is only on during a game.
 Behind a "For grown-ups" link, which first asks a sum a young child can't
 answer, a grown-up can send the developer a note about what would make the
 app better. Only the note, the app's name and version, and the platform are
-sent, to the developer's server (feedback.leatham.net). No name, email,
+sent, to the developer's server (feedback.highbough.org). No name, email,
 device identifier or location is sent, and the server does not store IP
 addresses. Notes are used only to improve the app and are never shared or
 sold. Please don't put personal details in a note.
