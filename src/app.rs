@@ -85,7 +85,7 @@ impl App {
     fn new(args: &[String], ctx: &egui::Context) -> Self {
         theme::apply(ctx);
         let settings = crate::settings::load();
-        let lang = settings.language.unwrap_or_else(Lang::system);
+        let lang = crate::shots::lang_from_args(args).unwrap_or_else(|| settings.language.unwrap_or_else(Lang::system));
         i18n::set(lang);
         theme::install_fonts(ctx, &[lang, Lang::system()]);
         // For checking both looks without changing Windows' setting.
@@ -643,7 +643,7 @@ impl App {
                     }
                     ui.horizontal(|ui| {
                         if play.way == Way::Blocks {
-                            ui.label(egui::RichText::new(t().say_swap_type).size(theme::SMALL_SIZE).color(p.muted));
+                            ui.add(egui::Label::new(egui::RichText::new(t().say_swap_type).size(theme::SMALL_SIZE).color(p.muted)).wrap());
                         } else {
                             let enabled = play.hints_left();
                             if theme::icon_text_button(ui, Icon::Hint, t().hint, p, enabled).on_hover_text(t().hint_hover).clicked() {

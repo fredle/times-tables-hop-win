@@ -500,7 +500,11 @@ pub fn toggle_tile(ui: &mut egui::Ui, text: &str, on: bool, enabled: bool, size:
     if stroke != Stroke::NONE {
         ui.painter().rect_stroke(rect, CONTROL_RADIUS, stroke, StrokeKind::Inside);
     }
-    let galley = truncated(ui.painter(), text, FontId::new(14.0, semibold()), fg, rect.width() - 10.0);
+    // Long translations drop to a smaller size before they are cut short.
+    let room = rect.width() - 10.0;
+    let full = ui.painter().layout_no_wrap(text.to_owned(), FontId::new(14.0, semibold()), fg);
+    let size = if full.size().x <= room { 14.0 } else { 12.0 };
+    let galley = truncated(ui.painter(), text, FontId::new(size, semibold()), fg, room);
     ui.painter().galley(rect.center() - galley.size() / 2.0, galley, fg);
     if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
 }
