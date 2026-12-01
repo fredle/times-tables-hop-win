@@ -20,16 +20,10 @@ impl Problem {
     /// One short sentence: what is wrong and what to do.
     pub fn message(&self) -> String {
         match self {
-            Problem::NoMicrophone => "No microphone found. Plug one in and start again, or type the answers.".to_owned(),
-            Problem::MicrophoneBlocked => {
-                "Windows is blocking the microphone. Allow desktop apps in Settings, Privacy and security, Microphone, or type the answers."
-                    .to_owned()
-            }
-            Problem::NoSpeechLanguage => {
-                "English speech recognition is not installed. Add it in Settings, Time and language, Speech, or type the answers."
-                    .to_owned()
-            }
-            Problem::Failed(code) => format!("Speech recognition did not start ({code}). Type the answers for now."),
+            Problem::NoMicrophone => crate::i18n::t().p_no_mic.to_owned(),
+            Problem::MicrophoneBlocked => crate::i18n::t().p_blocked.to_owned(),
+            Problem::NoSpeechLanguage => crate::i18n::t().p_no_lang.to_owned(),
+            Problem::Failed(code) => crate::i18n::fill(crate::i18n::t().p_failed, &[("code", code)]),
         }
     }
 }

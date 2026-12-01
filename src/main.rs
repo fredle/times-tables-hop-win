@@ -12,6 +12,7 @@ mod blocks;
 mod feedback;
 mod game;
 mod hints;
+mod i18n;
 mod next;
 mod numbers;
 mod reading;

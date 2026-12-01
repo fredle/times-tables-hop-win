@@ -143,7 +143,7 @@ impl Feedback {
         if !enabled() {
             return;
         }
-        let label = if self.gated { "For grown-ups: what would make this better?" } else { self.texts.link };
+        let label = if self.gated { crate::i18n::t().gate_link } else { self.texts.link };
         let text = egui::RichText::new(label)
             .font(small())
             .color(ui.visuals().hyperlink_color);
@@ -205,13 +205,13 @@ impl Feedback {
                 );
                 ui.add_space(4.0);
                 if let State::Gate { a, b, answer, wrong } = &mut self.state {
-                    ui.label(egui::RichText::new("This is for grown-ups. Answer this first.").color(p.muted));
+                    ui.label(egui::RichText::new(crate::i18n::t().gate_note).color(p.muted));
                     ui.add_space(12.0);
-                    ui.label(egui::RichText::new(format!("What is {a} × {b}?")).color(p.text));
+                    ui.label(egui::RichText::new(crate::i18n::fill(crate::i18n::t().gate_question, &[("a", &a.to_string()), ("b", &b.to_string())])).color(p.text));
                     ui.add_space(6.0);
                     let field = ui.add(
                         egui::TextEdit::singleline(answer)
-                            .hint_text("Answer")
+                            .hint_text(crate::i18n::t().gate_answer)
                             .char_limit(6)
                             .desired_width(120.0),
                     );
@@ -222,7 +222,7 @@ impl Feedback {
                     if *wrong {
                         ui.add_space(6.0);
                         ui.label(
-                            egui::RichText::new("That's not it. Here's another one.")
+                            egui::RichText::new(crate::i18n::t().gate_wrong)
                                 .font(small())
                                 .color(p.error),
                         );
@@ -230,10 +230,10 @@ impl Feedback {
                     ui.add_space(14.0);
                     ui.horizontal(|ui| {
                         let ready = !answer.trim().is_empty();
-                        if ui.add(primary_button(p, "Continue", ready, 120.0)).clicked() || (enter && ready) {
+                        if ui.add(primary_button(p, crate::i18n::t().gate_continue, ready, 120.0)).clicked() || (enter && ready) {
                             gate_try = true;
                         }
-                        if ui.add(secondary_button(p, "Cancel")).clicked() {
+                        if ui.add(secondary_button(p, t.cancel)).clicked() {
                             close = true;
                         }
                     });

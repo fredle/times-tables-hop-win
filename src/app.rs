@@ -7,6 +7,7 @@
 use eframe::egui::{self, Key, Rect, vec2};
 
 use crate::game::{self, Game, Mood, Play, QState, Way, World};
+use crate::i18n::{self, Lang, fill, t};
 use crate::rng::Rng;
 use crate::scene::{self, View};
 use crate::settings::best_key;
@@ -76,12 +77,17 @@ pub struct App {
     paused: bool,
     /// Nothing moves (screenshot mode).
     frozen: bool,
+    /// The language shown, from the settings or else Windows' own.
+    lang: Lang,
 }
 
 impl App {
     fn new(args: &[String], ctx: &egui::Context) -> Self {
         theme::apply(ctx);
-        theme::install_fonts(ctx);
+        let settings = crate::settings::load();
+        let lang = settings.language.unwrap_or_else(Lang::system);
+        i18n::set(lang);
+        theme::install_fonts(ctx, &[lang, Lang::system()]);
         // For checking both looks without changing Windows' setting.
         if let Some(theme) = crate::shots::theme_from_args(args) {
             ctx.set_theme(theme);
@@ -94,10 +100,14 @@ impl App {
             Box::new(speech::WindowsVoice::new(move || repaint.request_repaint()))
         };
         let mut app = Self {
-            settings: crate::settings::load(),
+            settings,
             version: crate::update::current_version(),
             shots,
-            feedback: crate::feedback::Feedback::grown_ups_only(),
+            feedback: {
+                let mut f = crate::feedback::Feedback::grown_ups_only();
+                f.set_texts(lang.feedback_texts());
+                f
+            },
             voice,
             voice_state: VoiceState::Off,
             voice_checked: false,
@@ -110,6 +120,7 @@ impl App {
             typed: String::new(),
             paused: false,
             frozen: false,
+            lang,
         };
         app.settings.way = app.settings.game.valid_way(app.settings.way);
         if app.shots.is_some() {
@@ -122,6 +133,15 @@ impl App {
             app.voice.check();
         }
         app
+    }
+
+    fn set_language(&mut self, lang: Lang, ctx: &egui::Context) {
+        self.lang = lang;
+        i18n::set(lang);
+        self.feedback.set_texts(lang.feedback_texts());
+        theme::install_fonts(ctx, &[lang, Lang::system()]);
+        self.settings.language = Some(lang);
+        self.save();
     }
 
     /// Saves settings, except in screenshot mode.
@@ -293,7 +313,7 @@ impl App {
                     }
                 }
                 play.score = 120;
-                play.message = "I heard 54. Try again.".to_owned();
+                play.message = format!("{} {}", fill(t().heard_wrong, &[("heard", "54")]), t().try_again);
                 self.heard = "um fifty".to_owned();
                 self.play = Some(play);
             }
@@ -320,8 +340,8 @@ impl App {
                 }
                 play.particles.clear();
                 play.score = 186;
-                play.message = "Line cleared.".to_owned();
-                play.banner = Some("Pick a block".to_owned());
+                play.message = t().line_cleared.to_owned();
+                play.banner = Some(t().pick_block.to_owned());
                 self.heard = "forty two".to_owned();
                 self.play = Some(play);
             }
@@ -341,7 +361,7 @@ impl App {
                 play.score = 412;
                 play.level = 4;
                 play.over = true;
-                play.banner = Some("Game over".to_owned());
+                play.banner = Some(t().game_over.to_owned());
                 self.settings.game = Game::Spelling;
                 self.settings.way = Way::Bridge;
                 self.results = Some(Results { score: 412, best: 412, new_best: true });
@@ -363,7 +383,7 @@ impl App {
         ui.scope_builder(egui::UiBuilder::new().max_rect(left), |ui| {
             theme::card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                theme::section_label(ui, "Game", p);
+                theme::section_label(ui, t().section_game, p);
                 let w = (ui.available_width() - 16.0) / 3.0;
                 for row in Game::ALL.chunks(3) {
                     ui.horizontal(|ui| {
@@ -376,7 +396,7 @@ impl App {
                     });
                 }
                 ui.add_space(6.0);
-                theme::section_label(ui, "How to play", p);
+                theme::section_label(ui, t().section_how, p);
                 ui.horizontal(|ui| {
                     for way in Way::ALL {
                         let allowed = self.settings.game.ways().contains(&way);
@@ -385,7 +405,7 @@ impl App {
                             self.settings.way = way;
                         }
                         if !allowed {
-                            r.on_hover_text("The block puzzle needs short questions: numbers, letters, words or times tables.");
+                            r.on_hover_text(t().blocks_need_short);
                         }
                     }
                 });
@@ -394,7 +414,7 @@ impl App {
             theme::card(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 if self.settings.game == Game::Tables {
-                    theme::section_label(ui, "Which tables", p);
+                    theme::section_label(ui, t().section_tables, p);
                     let w = (ui.available_width() - 5.0 * 8.0) / 6.0;
                     for row in [1u32..=6, 7..=12] {
                         ui.horizontal(|ui| {
@@ -413,25 +433,25 @@ impl App {
                     }
                     ui.add_space(6.0);
                 }
-                theme::section_label(ui, "Speed", p);
+                theme::section_label(ui, t().section_speed, p);
                 let labels: Vec<&str> = game::Speed::ALL.iter().map(|s| s.label()).collect();
                 let at = game::Speed::ALL.iter().position(|s| *s == self.settings.speed).unwrap_or(1);
                 if let Some(i) = theme::segmented(ui, egui::Id::new("speed"), &labels, at, p) {
                     self.settings.speed = game::Speed::ALL[i];
                 }
                 let note = match self.settings.way {
-                    Way::Road => "How long each car takes to reach the frog.",
-                    Way::Bridge => "The bridge has no traffic: quick answers just score more.",
-                    Way::Blocks => "The block puzzle has no timer.",
+                    Way::Road => t().note_road,
+                    Way::Bridge => t().note_bridge,
+                    Way::Blocks => t().note_blocks,
                 };
                 ui.label(egui::RichText::new(note).size(theme::SMALL_SIZE).color(p.muted));
             });
             ui.add_space(4.0);
             let can_start = self.can_start();
             let label = match self.settings.way {
-                Way::Road => "Start hopping",
-                Way::Bridge => "Start mending",
-                Way::Blocks => "Start building",
+                Way::Road => t().start_road,
+                Way::Bridge => t().start_bridge,
+                Way::Blocks => t().start_blocks,
             };
             let w = ui.available_width();
             ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
@@ -440,7 +460,7 @@ impl App {
                 }
             });
             if !can_start {
-                ui.label(egui::RichText::new("Pick at least one table to practise.").color(p.warn));
+                ui.label(egui::RichText::new(t().pick_table).color(p.warn));
             }
             ui.add_space(2.0);
             self.voice_note(ui, p);
@@ -451,9 +471,11 @@ impl App {
         let painter = ui.painter_at(right);
         scene::road(&painter, &v, None, &self.traffic.cars, &[], 0.0);
         let key = best_key(self.settings.game, self.settings.game.valid_way(self.settings.way));
+        let game = self.settings.game.label();
+        let way = self.settings.game.valid_way(self.settings.way).label();
         let caption = match self.settings.best.get(&key) {
-            Some(best) => format!("Best for {}: {best}", self.describe()),
-            None => format!("{}: no score yet", self.describe()),
+            Some(best) => fill(t().best_for, &[("game", game), ("way", way), ("n", &best.to_string())]),
+            None => fill(t().no_score, &[("game", game), ("way", way)]),
         };
         let galley = painter.layout_no_wrap(caption, egui::FontId::new(14.0, theme::semibold()), p.text);
         let pill = Rect::from_min_size(right.left_top() + vec2(12.0, 12.0), galley.size() + vec2(24.0, 14.0));
@@ -469,24 +491,14 @@ impl App {
         self.settings.game != Game::Tables || !self.settings.tables.is_empty()
     }
 
-    /// "Times tables on the road", for captions.
-    fn describe(&self) -> String {
-        let way = match self.settings.game.valid_way(self.settings.way) {
-            Way::Road => "on the road",
-            Way::Bridge => "on the bridge",
-            Way::Blocks => "as blocks",
-        };
-        format!("{} {way}", self.settings.game.label())
-    }
-
     /// What to say in this game, and whether voice will work and why not.
     fn voice_note(&self, ui: &mut egui::Ui, p: theme::Palette) {
         let (icon, text, color) = match &self.voice_state {
             VoiceState::Unavailable(problem) => (Icon::Keyboard, problem.message(), p.warn),
-            _ if !self.voice_checked => (Icon::Mic, "Checking for a microphone.".to_owned(), p.muted),
+            _ if !self.voice_checked => (Icon::Mic, t().checking_mic.to_owned(), p.muted),
             _ => (
                 Icon::Mic,
-                format!("{} The microphone listens only during a game; typing works too.", self.settings.game.what_to_say()),
+                format!("{} {}", self.settings.game.what_to_say(), t().mic_note),
                 p.muted,
             ),
         };
@@ -511,11 +523,11 @@ impl App {
 
         // Header: back, what is being played, score, lives, microphone.
         ui.horizontal(|ui| {
-            if theme::icon_text_button(ui, Icon::Back, "Menu", p, true).on_hover_text("Back to the start screen (Esc)").clicked() {
+            if theme::icon_text_button(ui, Icon::Back, t().menu, p, true).on_hover_text(t().menu_hint).clicked() {
                 go_menu = true;
             }
             ui.add_space(4.0);
-            let what = format!("{}, {}", play.game.label(), play.way.label().to_lowercase());
+            let what = format!("{} · {}", play.game.label(), play.way.label());
             ui.label(egui::RichText::new(what).family(theme::semibold()).size(15.0).color(p.text));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 mic_indicator(&self.voice_state, ui, p, time);
@@ -524,12 +536,12 @@ impl App {
                 ui.spacing_mut().item_spacing.x = 20.0;
                 let (swaps, n) = play.lives_or_swaps();
                 if swaps {
-                    theme::counters(ui, "Swaps", Icon::Swap, n, p.accent_text, p);
+                    theme::counters(ui, t().swaps, Icon::Swap, n, p.accent_text, p);
                 } else {
-                    theme::counters(ui, "Lives", Icon::Heart, n, p.error, p);
+                    theme::counters(ui, t().lives, Icon::Heart, n, p.error, p);
                 }
-                theme::stat(ui, "Level", &play.level.to_string(), p);
-                theme::stat(ui, "Score", &play.score.to_string(), p);
+                theme::stat(ui, t().level, &play.level.to_string(), p);
+                theme::stat(ui, t().score, &play.score.to_string(), p);
             });
         });
         ui.add_space(4.0);
@@ -542,27 +554,28 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.set_min_height(118.0);
                     ui.vertical(|ui| {
-                        let title = if play.way == Way::Blocks { "No more room" } else { "Game over" };
+                        let title = if play.way == Way::Blocks { t().no_more_room } else { t().game_over };
                         ui.label(egui::RichText::new(title).font(theme::title()).color(p.text));
                         ui.horizontal(|ui| {
                             ui.label(egui::RichText::new(results.score.to_string()).family(theme::semibold()).size(44.0).color(p.text));
-                            ui.label(egui::RichText::new("points").size(16.0).color(p.muted));
+                            ui.label(egui::RichText::new(t().points).size(16.0).color(p.muted));
                             if results.new_best {
-                                theme::pill(ui, "New best", p.success, p.success_soft);
+                                theme::pill(ui, t().new_best, p.success, p.success_soft);
                             }
                         });
+                        let (level, game) = (play.level.to_string(), play.game.label());
                         let best = if results.new_best {
-                            format!("Level {} reached. That is your best for {}.", play.level, play.game.label().to_lowercase())
+                            fill(t().level_new_best, &[("n", &level), ("game", game)])
                         } else {
-                            format!("Level {} reached. Your best for {} is {}.", play.level, play.game.label().to_lowercase(), results.best)
+                            fill(t().level_best, &[("n", &level), ("game", game), ("best", &results.best.to_string())])
                         };
                         ui.label(egui::RichText::new(best).color(p.muted));
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(theme::secondary_button(p, "Change game").min_size(vec2(0.0, theme::PRIMARY_HEIGHT))).clicked() {
+                        if ui.add(theme::secondary_button(p, t().change_game).min_size(vec2(0.0, theme::PRIMARY_HEIGHT))).clicked() {
                             go_menu = true;
                         }
-                        if ui.add(theme::primary_button(p, "Play again", true, 160.0)).clicked() {
+                        if ui.add(theme::primary_button(p, t().play_again, true, 160.0)).clicked() {
                             again = true;
                         }
                     });
@@ -613,7 +626,7 @@ impl App {
                     // Read before the box, which takes the key for itself.
                     let enter_down = ui.input(|i| i.key_pressed(Key::Enter));
                     let edit = egui::TextEdit::singleline(&mut self.typed)
-                        .hint_text("Type the answer, then Enter")
+                        .hint_text(t().type_hint)
                         .font(egui::FontId::new(20.0, egui::FontFamily::Proportional))
                         .desired_width(answer_w)
                         .char_limit(24)
@@ -630,10 +643,10 @@ impl App {
                     }
                     ui.horizontal(|ui| {
                         if play.way == Way::Blocks {
-                            ui.label(egui::RichText::new("Say or type \u{201C}swap\u{201D} for new blocks.").size(theme::SMALL_SIZE).color(p.muted));
+                            ui.label(egui::RichText::new(t().say_swap_type).size(theme::SMALL_SIZE).color(p.muted));
                         } else {
                             let enabled = play.hints_left();
-                            if theme::icon_text_button(ui, Icon::Hint, "Hint", p, enabled).on_hover_text("Shows a hint (F1)").clicked() {
+                            if theme::icon_text_button(ui, Icon::Hint, t().hint, p, enabled).on_hover_text(t().hint_hover).clicked() {
                                 hint = true;
                             }
                         }
@@ -662,11 +675,11 @@ impl App {
                 if !play.over {
                     let (_, swaps) = play.lives_or_swaps();
                     let enabled = swaps > 0 && b.ready();
-                    let label = if swaps > 0 { format!("Swap blocks ({swaps} left)") } else { "No swaps left".to_owned() };
+                    let label = if swaps > 0 { fill(t().swap_blocks, &[("n", &swaps.to_string())]) } else { t().no_swaps_button.to_owned() };
                     let button = egui::Button::new(egui::RichText::new(label).family(theme::semibold()).size(16.0).color(p.text))
                         .fill(p.surface)
                         .corner_radius(theme::CONTROL_RADIUS);
-                    if ui.put(scene::swap_rect(&v), button).on_hover_text("Or say \u{201C}swap\u{201D}").clicked() && enabled {
+                    if ui.put(scene::swap_rect(&v), button).on_hover_text(t().or_say_swap).clicked() && enabled {
                         swap = true;
                     }
                 }
@@ -711,9 +724,9 @@ impl App {
         let p = theme::palette(ui.ctx());
         ui.horizontal(|ui| {
             let mut auto_update = self.settings.auto_update;
-            let label = egui::RichText::new("Automatically update").font(theme::small()).color(p.muted);
+            let label = egui::RichText::new(t().auto_update).font(theme::small()).color(p.muted);
             if theme::checkbox(ui, &mut auto_update, label)
-                .on_hover_text("Checks for new versions about once a day and installs them in the background.")
+                .on_hover_text(t().auto_update_hint)
                 .changed()
             {
                 self.settings.auto_update = auto_update;
@@ -725,10 +738,25 @@ impl App {
                         .font(theme::small())
                         .color(p.muted),
                 );
-                // Not during a game, so a child at play isn't tempted by it.
+                // Not during a game, so a child at play isn't tempted by it,
+                // nor can the language change under a question.
                 if self.play.is_none() {
                     ui.add_space(8.0);
                     self.feedback.link(ui);
+                    ui.add_space(8.0);
+                    let mut chosen = self.lang;
+                    egui::ComboBox::from_id_salt("language")
+                        .selected_text(egui::RichText::new(self.lang.name()).font(theme::small()))
+                        .show_ui(ui, |ui| {
+                            for lang in Lang::ALL {
+                                ui.selectable_value(&mut chosen, lang, lang.name());
+                            }
+                        })
+                        .response
+                        .on_hover_text(t().language);
+                    if chosen != self.lang {
+                        self.set_language(chosen, ui.ctx());
+                    }
                 }
             });
         });
@@ -739,22 +767,22 @@ impl App {
 fn mic_indicator(state: &VoiceState, ui: &mut egui::Ui, p: theme::Palette, time: f64) {
     let pulse = ((time * 3.0).sin() * 0.5 + 0.5) as f32;
     match state {
-        VoiceState::Listening => theme::mic_pill(ui, "Listening", p.success, p.success_soft, p.success, pulse),
-        VoiceState::Starting => theme::mic_pill(ui, "Starting", p.warn, p.warn_soft, p.warn, 0.0),
-        VoiceState::Off => theme::mic_pill(ui, "Mic off", p.muted, p.track, p.muted, 0.0),
-        VoiceState::Unavailable(_) => theme::mic_pill(ui, "Typing only", p.warn, p.warn_soft, p.warn, 0.0),
+        VoiceState::Listening => theme::mic_pill(ui, t().mic_listening, p.success, p.success_soft, p.success, pulse),
+        VoiceState::Starting => theme::mic_pill(ui, t().mic_starting, p.warn, p.warn_soft, p.warn, 0.0),
+        VoiceState::Off => theme::mic_pill(ui, t().mic_off, p.muted, p.track, p.muted, 0.0),
+        VoiceState::Unavailable(_) => theme::mic_pill(ui, t().mic_typing, p.warn, p.warn_soft, p.warn, 0.0),
     }
-    .on_hover_text("The microphone is only on during a game.");
+    .on_hover_text(t().mic_hover);
 }
 
 /// Under the answer box: what was heard, or why answers are typed.
 fn answer_mode_line(state: &VoiceState, heard: &str, ui: &mut egui::Ui, p: theme::Palette) {
     let (icon, text, color) = match state {
         VoiceState::Unavailable(problem) => (Icon::Keyboard, problem.message(), p.warn),
-        VoiceState::Listening if !heard.is_empty() => (Icon::Mic, format!("Heard \u{201C}{heard}\u{201D}"), p.text),
-        VoiceState::Listening => (Icon::Mic, "Say the answer, or type it.".to_owned(), p.muted),
-        VoiceState::Starting => (Icon::Mic, "Getting the microphone ready.".to_owned(), p.muted),
-        VoiceState::Off => (Icon::Keyboard, "Type the answer.".to_owned(), p.muted),
+        VoiceState::Listening if !heard.is_empty() => (Icon::Mic, fill(t().heard, &[("heard", heard)]), p.text),
+        VoiceState::Listening => (Icon::Mic, t().say_or_type.to_owned(), p.muted),
+        VoiceState::Starting => (Icon::Mic, t().getting_mic.to_owned(), p.muted),
+        VoiceState::Off => (Icon::Keyboard, t().type_answer.to_owned(), p.muted),
     };
     ui.horizontal_top(|ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover());

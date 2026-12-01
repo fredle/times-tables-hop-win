@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::blocks::{self, Board, SHAPES};
 use crate::hints::{self, Hint};
+use crate::i18n::{fill, t};
 use crate::next::{self, Sequence};
 use crate::numbers;
 use crate::reading::{self, Kind};
@@ -37,12 +38,12 @@ impl Game {
 
     pub fn label(self) -> &'static str {
         match self {
-            Game::Numbers => "Numbers 1-9",
-            Game::Letters => "Letters",
-            Game::Words => "Words",
-            Game::Next => "What comes next?",
-            Game::Tables => "Times tables",
-            Game::Spelling => "Spelling",
+            Game::Numbers => t().game_numbers,
+            Game::Letters => t().game_letters,
+            Game::Words => t().game_words,
+            Game::Next => t().game_next,
+            Game::Tables => t().game_tables,
+            Game::Spelling => t().game_spelling,
         }
     }
 
@@ -74,12 +75,12 @@ impl Game {
     /// What to say in this game, for the line under the start button.
     pub fn what_to_say(self) -> &'static str {
         match self {
-            Game::Numbers => "Say the number you see.",
-            Game::Letters => "Say the name of the letter.",
-            Game::Words => "Read the word out loud.",
-            Game::Next => "Say the colour or number that comes next.",
-            Game::Tables => "Say the answer to the sum.",
-            Game::Spelling => "For ages 8 and up. Find the misspelt word and spell it out letter by letter, or type it.",
+            Game::Numbers => t().say_numbers,
+            Game::Letters => t().say_letters,
+            Game::Words => t().say_words,
+            Game::Next => t().say_next,
+            Game::Tables => t().say_tables,
+            Game::Spelling => t().say_spelling,
         }
     }
 }
@@ -98,9 +99,9 @@ impl Way {
 
     pub fn label(self) -> &'static str {
         match self {
-            Way::Road => "Cross the road",
-            Way::Bridge => "Mend the bridge",
-            Way::Blocks => "Block puzzle",
+            Way::Road => t().way_road,
+            Way::Bridge => t().way_bridge,
+            Way::Blocks => t().way_blocks,
         }
     }
 
@@ -127,9 +128,9 @@ impl Speed {
 
     pub fn label(self) -> &'static str {
         match self {
-            Speed::Relaxed => "Relaxed",
-            Speed::Normal => "Normal",
-            Speed::Speedy => "Speedy",
+            Speed::Relaxed => t().speed_relaxed,
+            Speed::Normal => t().speed_normal,
+            Speed::Speedy => t().speed_speedy,
         }
     }
 
@@ -652,11 +653,11 @@ impl Play {
             Verdict::Right => self.right(),
             Verdict::Wait => self.settle = Some(0.45),
             Verdict::Wrong(heard) => {
-                self.wrong(format!("I heard {heard}."));
+                self.wrong(fill(t().heard_wrong, &[("heard", &heard)]));
                 self.consume_speech();
             }
             Verdict::Guess => {
-                self.wrong("One answer at a time.".to_owned());
+                self.wrong(t().one_at_a_time.to_owned());
                 self.consume_speech();
             }
             Verdict::Nothing => {}
@@ -694,10 +695,10 @@ impl Play {
             self.right();
         } else if let Prompt::Spelling(s) = &q.prompt {
             let tidy = spelling::tidy(typed);
-            let msg = if tidy == s.wrong.to_lowercase() { "That is how the broken word is spelt now." } else { "Not quite." };
+            let msg = if tidy == s.wrong.to_lowercase() { t().spelt_now } else { t().not_quite };
             self.wrong(msg.to_owned());
         } else {
-            self.wrong(format!("Not {typed}."));
+            self.wrong(fill(t().not_typed, &[("typed", typed)]));
         }
     }
 
@@ -734,7 +735,7 @@ impl Play {
         self.streak = 0;
         match self.way {
             Way::Road => {
-                self.message = format!("{message} Try again.");
+                self.message = format!("{message} {}", t().try_again);
                 self.wrong_shake();
             }
             Way::Bridge => self.bridge_wrong(message),
@@ -968,8 +969,8 @@ impl Play {
             let y = road.frog.y;
             self.score += 50;
             self.mood = Mood::Good;
-            self.banner = Some("You made it across".to_owned());
-            self.message = "50 bonus points. The next crossing is a little faster.".to_owned();
+            self.banner = Some(t().made_it.to_owned());
+            self.message = t().bonus_msg.to_owned();
             self.burst(FROG_X, y, 60, &CAR_COLOURS, 220.0);
         } else {
             self.ask();
@@ -984,7 +985,7 @@ impl Play {
         self.picker.retry_later(q.prompt.clone());
         self.shown = Some((q, QState::Revealed));
         self.mood = Mood::Bad;
-        self.message = "Splat. Remember that one, it will come back.".to_owned();
+        self.message = t().splat.to_owned();
         self.clear_hint();
         if let Some(road) = self.road() {
             road.phase = RoadPhase::Hit;
@@ -1048,7 +1049,7 @@ impl Play {
                     road.frog.flat = false;
                 }
                 if self.lives == 0 {
-                    self.banner = Some("Game over".to_owned());
+                    self.banner = Some(t().game_over.to_owned());
                     self.game_over();
                 } else {
                     if let Some(road) = self.road() {
@@ -1233,15 +1234,15 @@ impl Play {
         let q = self.pick();
         let (items, broken_index, broken, mended) = bridge_layout(&q);
         let prompt = match &q.prompt {
-            Prompt::Spelling(_) if self.voice => "Spell the broken word out loud, or type it.",
-            Prompt::Spelling(_) => "Type the broken word with the correct spelling.",
-            Prompt::Reading(..) => "Say what is on the broken plank to mend the bridge.",
-            _ if self.voice => "Say what is missing to mend the bridge.",
-            _ => "Type what is missing to mend the bridge.",
+            Prompt::Spelling(_) if self.voice => t().bridge_spell_voice,
+            Prompt::Spelling(_) => t().bridge_spell_type,
+            Prompt::Reading(..) => t().bridge_read,
+            _ if self.voice => t().bridge_say,
+            _ => t().bridge_type,
         };
         let reveal = match &q.prompt {
-            Prompt::Spelling(s) => format!("It is spelt “{}”. Look closely, it will come back.", s.right),
-            _ => format!("It was {}. That one will come back.", q.answer_text()),
+            Prompt::Spelling(s) => fill(t().reveal_spelt, &[("word", &s.right)]),
+            _ => fill(t().reveal_was, &[("answer", &q.answer_text())]),
         };
         let n = items.len() as f32;
         let gap = 7.0;
@@ -1311,7 +1312,7 @@ impl Play {
         let gain = 20 + ((bonus / BONUS_SECONDS) * 20.0).round() as i32 - tries as i32 * 5 - (hints * 5).min(10)
             + (self.streak as i32 - 1).min(5) * 2;
         self.score += gain.max(0) as u32;
-        self.message = if tries > 0 { "Got it.".to_owned() } else { "Spot on.".to_owned() };
+        self.message = if tries > 0 { t().got_it.to_owned() } else { t().spot_on.to_owned() };
         self.bridge_mend(false);
     }
 
@@ -1325,9 +1326,9 @@ impl Play {
         let msg = if last {
             b.reveal.clone()
         } else if b.tries == TRIES - 1 {
-            format!("{message} One more try.")
+            format!("{message} {}", t().one_more_try)
         } else {
-            format!("{message} Try again.")
+            format!("{message} {}", t().try_again)
         };
         // Step out onto the middle of the broken plank...
         b.phase = BridgePhase::HopOn;
@@ -1462,7 +1463,7 @@ impl Play {
             if let Some(b) = self.bridge() {
                 b.phase = BridgePhase::Idle;
             }
-            self.banner = Some("Game over".to_owned());
+            self.banner = Some(t().game_over.to_owned());
             self.game_over();
         }
     }
@@ -1476,7 +1477,6 @@ pub const SWAPS: u32 = 3;
 pub const FLY: f32 = 0.32;
 /// Seconds a cleared line takes to fade.
 pub const FLASH: f32 = 0.4;
-const PRAISE: [&str; 5] = ["Nice.", "Good one.", "Great.", "Well done.", "Yes."];
 
 pub const CELL: f32 = 60.0;
 pub const BOARD_X: f32 = 20.0;
@@ -1597,8 +1597,8 @@ impl Play {
             b.phase = BlockPhase::Play;
         }
         self.deal();
-        self.banner = Some("Pick a block".to_owned());
-        self.message = "Say the answer on a block to place it.".to_owned();
+        self.banner = Some(t().pick_block.to_owned());
+        self.message = t().say_on_block.to_owned();
     }
 
     /// A new tray: each block's question has an answer no other block has.
@@ -1637,7 +1637,7 @@ impl Play {
             return;
         }
         let Some(spot) = blocks::best_placement(&b.board, &SHAPES[b.tray[piece].shape]) else {
-            self.message = "Right, but that block will not fit. Try another one.".to_owned();
+            self.message = t().wont_fit.to_owned();
             self.consume_speech();
             return;
         };
@@ -1675,9 +1675,9 @@ impl Play {
         self.level = 1 + answered / 10;
         self.score += 10 + blocks::points(cells, lines) + (self.streak - 1).min(5) * 2;
         if lines == 0 {
-            self.message = PRAISE[answered as usize % PRAISE.len()].to_owned();
+            self.message = t().praise(answered as usize).to_owned();
         } else {
-            self.message = if lines > 1 { format!("{lines} lines. Brilliant.") } else { "Line cleared.".to_owned() };
+            self.message = if lines > 1 { fill(t().lines_n, &[("n", &lines.to_string())]) } else { t().line_cleared.to_owned() };
             for (x, y) in flashes {
                 self.burst(BOARD_X + (x as f32 + 0.5) * CELL, BOARD_Y + (y as f32 + 0.5) * CELL, 2, &[colour, WHITE], 200.0);
             }
@@ -1699,10 +1699,10 @@ impl Play {
         b.phase = BlockPhase::Busy;
         if b.swaps > 0 {
             b.after = Some((1.2, BlockNext::NewTray));
-            self.message = "No room for those. Here are new blocks.".to_owned();
+            self.message = t().no_room_new.to_owned();
         } else {
             b.after = Some((1.6, BlockNext::Over));
-            self.banner = Some("No more room".to_owned());
+            self.banner = Some(t().no_more_room.to_owned());
             self.mood = Mood::Bad;
         }
     }
@@ -1714,12 +1714,12 @@ impl Play {
             return;
         }
         if b.swaps == 0 {
-            self.message = "No swaps left.".to_owned();
+            self.message = t().no_swaps_msg.to_owned();
             return;
         }
         b.swaps -= 1;
         self.streak = 0;
-        self.message = "New blocks.".to_owned();
+        self.message = t().new_blocks.to_owned();
         self.deal();
         self.after_move();
     }
@@ -1829,9 +1829,9 @@ impl Play {
         }
         self.streak = 0;
         self.message = if guess {
-            "One answer at a time.".to_owned()
+            t().one_at_a_time.to_owned()
         } else {
-            format!("I heard {}. No block has that answer.", last.unwrap_or_default())
+            fill(t().no_block_heard, &[("heard", &last.unwrap_or_default())])
         };
         self.consume_speech();
     }
@@ -1847,7 +1847,7 @@ impl Play {
         }
         match b.live().into_iter().find(|&i| b.tray[i].q.typed(typed)) {
             Some(piece) => self.answer_block(piece),
-            None => self.message = format!("No block has {typed}."),
+            None => self.message = fill(t().no_block_typed, &[("typed", typed)]),
         }
     }
 }

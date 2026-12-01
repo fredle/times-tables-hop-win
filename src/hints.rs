@@ -2,6 +2,7 @@
 //! to a stronger one; pressing Hint again moves on to the next. Ported from
 //! the web game's `hints.js`.
 
+use crate::i18n::{fill, t};
 use crate::next::Sequence;
 
 /// A hint line. `dots` is a row of dots to count, drawn after the text.
@@ -27,37 +28,37 @@ const LETTER_WORDS: [(&str, &str); 26] = [
 
 pub fn tables(x: u32, y: u32) -> Vec<Hint> {
     let first = if x == 1 || y == 1 {
-        "Anything times 1 stays the same.".to_owned()
+        t().hint_times_one.to_owned()
     } else if x == 10 || y == 10 {
-        format!("Times 10: write {} with a 0 on the end.", if x == 10 { y } else { x })
+        fill(t().hint_times_ten, &[("n", &(if x == 10 { y } else { x }).to_string())])
     } else if x == 2 || y == 2 {
-        format!("Times 2 means double. What is double {}?", if x == 2 { y } else { x })
+        fill(t().hint_times_two, &[("n", &(if x == 2 { y } else { x }).to_string())])
     } else {
-        format!("{x} × {} = {}. Now add one more {x}.", y - 1, x * (y - 1))
+        fill(t().hint_times_other, &[("x", &x.to_string()), ("a", &(y - 1).to_string()), ("b", &(x * (y - 1)).to_string())])
     };
     let counting: Vec<String> = (1..=y).map(|i| if i == y { "?".to_owned() } else { (x * i).to_string() }).collect();
-    let times = if y == 1 { "time" } else { "times" };
-    vec![Hint::text(first), Hint::text(format!("Count in {x}s, {y} {times}: {}", counting.join(", ")))]
+    let count = fill(t().hint_count_steps, &[("x", &x.to_string()), ("y", &y.to_string()), ("list", &counting.join(", "))]);
+    vec![Hint::text(first), Hint::text(count)]
 }
 
 pub fn numbers(n: u32, on_bridge: bool) -> Vec<Hint> {
     let neighbour = Hint::text(if n > 1 {
-        format!("It is the number after {}.", n - 1)
+        fill(t().hint_after, &[("n", &(n - 1).to_string())])
     } else {
-        "It is the very first number you count.".to_owned()
+        t().hint_first.to_owned()
     });
-    let count = Hint { text: "Count the dots:".to_owned(), dots: n };
+    let count = Hint { text: t().hint_dots.to_owned(), dots: n };
     if on_bridge { vec![neighbour, count] } else { vec![count, neighbour] }
 }
 
 pub fn reading(item: &str) -> Vec<Hint> {
     if item.chars().count() == 1 {
         let word = LETTER_WORDS.iter().find(|(l, _)| *l == item).map(|(_, w)| *w).unwrap_or("apple");
-        let place = if item == "x" { "end" } else { "start" };
-        return vec![Hint::text(format!("It is the sound at the {place} of “{word}”."))];
+        let template = if item == "x" { t().hint_sound_end } else { t().hint_sound_start };
+        return vec![Hint::text(fill(template, &[("word", word)]))];
     }
     let letters: Vec<String> = item.chars().map(String::from).collect();
-    vec![Hint::text(format!("Sound it out: {}", letters.join(" – ")))]
+    vec![Hint::text(fill(t().hint_sound_out, &[("letters", &letters.join(" – "))]))]
 }
 
 /// The shortest run that the whole pattern repeats, e.g. [red, blue].
@@ -75,21 +76,22 @@ pub fn next(seq: &Sequence) -> Vec<Hint> {
         Sequence::Colour { shown, .. } => {
             let unit = repeating_unit(shown);
             vec![
-                Hint::text("Find the part that repeats. Say the colours out loud as you go."),
-                Hint::text(format!("The pattern is {}, over and over.", unit.join(", "))),
+                Hint::text(t().hint_repeat),
+                Hint::text(fill(t().hint_pattern, &[("unit", &unit.join(", "))])),
             ]
         }
         Sequence::Number { shown, .. } => {
             let step = shown[1] - shown[0];
             let size = step.abs();
-            let way = if step > 0 { "up" } else { "down" };
+            let by = size.to_string();
             vec![
-                Hint::text(if step > 0 {
-                    "The numbers get bigger. How much bigger each time?"
-                } else {
-                    "The numbers get smaller. How much smaller each time?"
+                Hint::text(if step > 0 { t().hint_bigger } else { t().hint_smaller }),
+                Hint::text(match (step > 0, size == 1) {
+                    (true, true) => t().hint_up_one.to_owned(),
+                    (false, true) => t().hint_down_one.to_owned(),
+                    (true, false) => fill(t().hint_up_n, &[("n", &by)]),
+                    (false, false) => fill(t().hint_down_n, &[("n", &by)]),
                 }),
-                Hint::text(if size == 1 { format!("It goes {way} by 1 each time.") } else { format!("It goes {way} in {size}s.") }),
             ]
         }
     }
@@ -105,7 +107,7 @@ pub fn spelling(right: &str) -> Vec<Hint> {
         .map(|(i, c)| if i % 2 == 0 { c.to_string() } else { "_".to_owned() })
         .collect();
     vec![
-        Hint::text(format!("It starts with “{first}” and has {} letters.", letters.len())),
+        Hint::text(fill(t().hint_spell, &[("first", &first.to_string()), ("n", &letters.len().to_string())])),
         Hint::text(every_other.join(" ")),
     ]
 }
@@ -156,7 +158,7 @@ mod tests {
         assert_eq!(repeating_unit(&["a", "b", "b", "a", "b", "b", "a"]), ["a", "b", "b"]);
         let up = next(&Sequence::Number { shown: vec![2, 4, 6], answer: 8 });
         assert!(up[0].text.contains("bigger"));
-        assert_eq!(up[1].text, "It goes up in 2s.");
+        assert_eq!(up[1].text, "It goes up in steps of 2.");
         let down = next(&Sequence::Number { shown: vec![10, 9, 8], answer: 7 });
         assert_eq!(down[1].text, "It goes down by 1 each time.");
         let mut rand = Rng::new(5);
@@ -181,7 +183,7 @@ mod tests {
     #[test]
     fn spelling_first_letter_and_length_then_every_other_letter() {
         let h = spelling("library");
-        assert_eq!(h[0].text, "It starts with “l” and has 7 letters.");
+        assert_eq!(h[0].text, "It starts with “l”. Number of letters: 7.");
         assert_eq!(h[1].text, "l _ b _ a _ y");
         assert_eq!(spelling("Lightning")[1].text, "l _ g _ t _ i _ g");
     }

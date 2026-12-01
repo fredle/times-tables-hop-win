@@ -29,6 +29,9 @@ pub struct Settings {
     /// Best score for each game and way of playing, keyed "tables-road".
     #[serde(default)]
     pub best: std::collections::BTreeMap<String, u32>,
+    /// Display language; `None` follows Windows.
+    #[serde(default)]
+    pub language: Option<crate::i18n::Lang>,
 }
 
 fn default_true() -> bool {
@@ -49,6 +52,7 @@ impl Default for Settings {
             speed: Speed::default(),
             tables: default_tables(),
             best: Default::default(),
+            language: None,
         }
     }
 }
