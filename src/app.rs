@@ -723,14 +723,16 @@ impl App {
     fn footer(&mut self, ui: &mut egui::Ui) {
         let p = theme::palette(ui.ctx());
         ui.horizontal(|ui| {
-            let mut auto_update = self.settings.auto_update;
-            let label = egui::RichText::new(t().auto_update).font(theme::small()).color(p.muted);
-            if theme::checkbox(ui, &mut auto_update, label)
-                .on_hover_text(t().auto_update_hint)
-                .changed()
-            {
-                self.settings.auto_update = auto_update;
-                self.save();
+            if !crate::update::is_packaged() {
+                let mut auto_update = self.settings.auto_update;
+                let label = egui::RichText::new(t().auto_update).font(theme::small()).color(p.muted);
+                if theme::checkbox(ui, &mut auto_update, label)
+                    .on_hover_text(t().auto_update_hint)
+                    .changed()
+                {
+                    self.settings.auto_update = auto_update;
+                    self.save();
+                }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(

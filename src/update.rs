@@ -11,14 +11,33 @@ use velopack::{UpdateCheck, UpdateInfo, UpdateManager, VelopackApp};
 const REPO_URL: &str = env!("CARGO_PKG_REPOSITORY");
 const CHECK_INTERVAL_SECS: u64 = 24 * 60 * 60;
 
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetCurrentPackageFullName(len: *mut u32, name: *mut u16) -> i32;
+}
+
+/// True when running from an MSIX package (Microsoft Store build). The Store
+/// updates those, so Velopack stays out of the way.
+pub fn is_packaged() -> bool {
+    let mut len = 0u32;
+    // APPMODEL_ERROR_NO_PACKAGE (15700) when unpackaged; buffer-too-small when packaged.
+    unsafe { GetCurrentPackageFullName(&mut len, std::ptr::null_mut()) != 15700 }
+}
+
 /// Must run before anything else in `main` - Velopack may terminate or
 /// restart the process to carry out an install/uninstall/update step.
 pub fn run_app_hooks() {
+    if is_packaged() {
+        return;
+    }
     VelopackApp::build().run();
 }
 
 /// The running version, for display.
 pub fn current_version() -> String {
+    if is_packaged() {
+        return env!("CARGO_PKG_VERSION").to_owned();
+    }
     manager()
         .map(|um| um.get_current_version_as_string())
         .unwrap_or_else(|_| format!("{} (dev)", env!("CARGO_PKG_VERSION")))
@@ -41,6 +60,9 @@ fn check() -> Option<UpdateInfo> {
 /// ago, stamps the time and spawns a detached `--auto-update` child, so a
 /// download never holds up (or dies with) the main window.
 pub fn maybe_spawn_background_update() {
+    if is_packaged() {
+        return;
+    }
     let mut settings = crate::settings::load();
     if !settings.auto_update {
         return;
