@@ -30,10 +30,11 @@ sold. Please don't put personal details in a note.
 
 ## Updates
 
-When "Automatically update" is on, about once a day the app checks GitHub
-Releases (github.com) for a newer version. The request contains nothing about
-you or how you use the app; GitHub may log the IP address as with any web
-request, under GitHub's own privacy statement. It can be turned off in the
+When "Automatically update" is on, about once a day the app checks for a
+newer version. Version 0.1.0 asks GitHub Releases (github.com); later versions
+ask our download server, dl.highbough.org. The request contains nothing about
+you or how you use the app. Either server may log your IP address, as with any
+web request (GitHub under its own privacy statement). It can be turned off in the
 window.
 
 ## Children
@@ -47,4 +48,4 @@ Questions about this policy, or a request to delete a note you sent, can be
 raised at https://github.com/fredle/times-tables-hop-win/issues. If this
 policy changes, the new version will be published at this address.
 
-Last updated 25 November 2026.
+Last updated 25 December 2026.

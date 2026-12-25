@@ -51,7 +51,7 @@ If voice cannot work, the game says why and carries on with typed answers:
 
 - No accounts, no telemetry, no analytics, no ads.
 - Audio never leaves the PC: recognition runs locally.
-- The only network use is the update check against GitHub Releases, about once a day, which can be switched off.
+- The only automatic network use is the update check, about once a day, which can be switched off. Version 0.1.0 asks GitHub Releases; later versions ask our download server, dl.highbough.org, which may log your IP address. A feedback note is sent only when a grown-up chooses to send one.
 
 ## Building
 
