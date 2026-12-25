@@ -1,22 +1,18 @@
 # Draws this app's icon and writes, next to this script:
-#   app.ico            the app icon: rounded tile, multi-size PNG-in-ICO
-#   store-logo.png     the Store's 1:1 logo, 1080 px, full-bleed square
-#   icon-preview.png   the tile at 256 px, to look at
-#   icon-preview-32.png  the tile at 32 px, to check it still reads when small
-#   icon-64.rgba       the window icon, read by src/app.rs at compile time
+#   app.ico              the app icon, multi-size PNG-in-ICO
+#   store-logo.png       the Store's 1:1 logo, 1080 px, full-bleed square
+#   icon-preview.png     the icon at 256 px, to look at
+#   icon-preview-32.png  the icon at 32 px, to check it still reads when small
+#   icon-64.rgba         the window icon, read by src/app.rs at compile time
 #
 #   pwsh -NoProfile -File assets/make-icon.ps1
 #
-# The build stage owns the two colours and Draw-Mark below. Everything under
-# "Factory plumbing" stays as it is.
+# Owned by Graphics (app-factory). Everything is drawn here: no outside artwork.
 
 Add-Type -AssemblyName System.Drawing
 
-# The tile's gradient, top-left to bottom-right: the app's accent, lighter to
-# deeper. Keep them close in hue; the mark on top is white.
-$TileTop    = [System.Drawing.Color]::FromArgb(255, 61, 170, 90)
-$TileBottom = [System.Drawing.Color]::FromArgb(255, 31, 122, 58)
-
+function C([string]$hex) { [System.Drawing.ColorTranslator]::FromHtml($hex) }
+function Br([string]$hex) { [System.Drawing.SolidBrush]::new((C $hex)) }
 function New-RoundRect([single]$x, [single]$y, [single]$w, [single]$h, [single]$r) {
     $p = [System.Drawing.Drawing2D.GraphicsPath]::new()
     $d = [math]::Min($r * 2, [math]::Min($w, $h))
@@ -27,56 +23,70 @@ function New-RoundRect([single]$x, [single]$y, [single]$w, [single]$h, [single]$
     $p.CloseFigure()
     $p
 }
-
-# Draws the mark: one simple white shape that says what the app does, made of
-# a few thick filled forms so it survives at 16 px. No letters, no initials,
-# no thin lines, no more than three elements.
-#   $g      the Graphics to draw on (anti-aliased)
-#   $left, $top, $size   the square the mark must stay inside
-# The mark: a frog's head seen from the front, a wide body with two eyes
-# bulging on top, the pupils cut out in the tile's colour.
-function Draw-Mark($g, [single]$left, [single]$top, [single]$size) {
-    $white = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::White)
-    $pupil = [System.Drawing.SolidBrush]::new($TileBottom)
-    $s = $size
-    # Head: a wide oval in the lower part of the square.
-    $g.FillEllipse($white, $left + $s * 0.04, $top + $s * 0.32, $s * 0.92, $s * 0.60)
-    # Eyes: two round bumps on top of the head.
-    $eye = $s * 0.42
-    foreach ($cx in @(0.26, 0.74)) {
-        $g.FillEllipse($white, $left + $s * $cx - $eye / 2, $top + $s * 0.08, $eye, $eye)
-        $p = $s * 0.20
-        $g.FillEllipse($pupil, $left + $s * $cx - $p / 2, $top + $s * 0.08 + $eye / 2 - $p / 2, $p, $p)
-    }
-    $white.Dispose(); $pupil.Dispose()
+function Fill-Oval($g, [string]$hex, $cx, $cy, $rx, $ry) {
+    $b = Br $hex; $g.FillEllipse($b, [single]($cx - $rx), [single]($cy - $ry), [single](2 * $rx), [single](2 * $ry)); $b.Dispose()
+}
+function Fill-Box($g, [string]$hex, $x, $y, $w, $h, $r) {
+    $b = Br $hex; $g.FillPath($b, (New-RoundRect $x $y $w $h $r)); $b.Dispose()
 }
 
-# ------------------------------------------------------- Factory plumbing
-
-function New-IconBitmap([int]$size, [bool]$rounded) {
+# $rounded: an icon for Windows (else the full-bleed Store square).
+# $small: 32 px and under, fewer and bigger shapes.
+function New-IconBitmap([int]$size, [bool]$rounded, [bool]$small = $false) {
     $bmp = [System.Drawing.Bitmap]::new($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = 'AntiAlias'
     $g.PixelOffsetMode = 'HighQuality'
     $g.Clear([System.Drawing.Color]::Transparent)
-    $s = [single]$size
-    $brush = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
-        [System.Drawing.PointF]::new(0, 0), [System.Drawing.PointF]::new($s, $s), $TileTop, $TileBottom)
-    if ($rounded) { $g.FillPath($brush, (New-RoundRect 0 0 $s $s ($s * 0.22))) }
-    else { $g.FillRectangle($brush, 0, 0, $s, $s) }
-    # The mark sits in the middle 60% of the tile, or 50% of the full-bleed
-    # logo, which the Store crops and overlays more tightly.
-    $span = if ($rounded) { 0.60 } else { 0.50 }
-    $markSize = $s * $span
-    $origin = ($s - $markSize) / 2
-    Draw-Mark $g ([single]$origin) ([single]$origin) ([single]$markSize)
+    # Everything below is laid out on a 1024 x 1024 board.
+    $g.ScaleTransform([single]($size / 1024), [single]($size / 1024))
+    Draw-Icon $g $rounded $small
     $g.Dispose()
     $bmp
 }
 
+# The frog on its way across the road, the same character as the iPhone app,
+# with the times sign it is answering.
+function Draw-Icon($g, [bool]$rounded, [bool]$small) {
+    if ($rounded) { Fill-Box $g '#474B57' 0 0 1024 1024 200; $g.SetClip((New-RoundRect 0 0 1024 1024 200)) }
+    else { $g.Clear((C '#474B57')) }
+    if (-not $small) {
+        foreach ($y in 150, 850) {
+            foreach ($x in -60, 190, 440, 690, 940) { Fill-Box $g '#FFFFFF' $x $y 140 30 10 }
+        }
+    }
+    $state = $g.Save()
+    if ($small) { $g.TranslateTransform(512, 520); $g.ScaleTransform(1.3, 1.3); $g.TranslateTransform(-512, -500) }
+    # Feet and arms behind the body.
+    Fill-Oval $g '#2E8B3E' 275 745 125 92
+    Fill-Oval $g '#2E8B3E' 749 745 125 92
+    Fill-Oval $g '#2E8B3E' 238 398 70 62
+    Fill-Oval $g '#2E8B3E' 786 398 70 62
+    Fill-Oval $g '#4CC35C' 512 555 290 268
+    Fill-Oval $g '#C9F2AE' 512 640 172 138
+    foreach ($cx in 394, 630) {
+        Fill-Oval $g '#4CC35C' $cx 315 114 114
+        Fill-Oval $g '#FFFFFF' $cx 308 82 82
+        Fill-Oval $g '#1F2126' $cx 308 (@(42, 54)[[int]$small]) (@(42, 54)[[int]$small])
+    }
+    $pen = [System.Drawing.Pen]::new((C '#1E6B2C'), [single](@(26, 40)[[int]$small]))
+    $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
+    $g.DrawArc($pen, 412, 350, 200, 130, 30, 120)
+    $pen.Dispose()
+    $g.Restore($state)
+    if (-not $small) {
+        Fill-Oval $g '#FFB400' 820 812 138 138
+        $x = [System.Drawing.Pen]::new((C '#1F2126'), 40)
+        $x.StartCap = 'Round'; $x.EndCap = 'Round'
+        $g.DrawLine($x, 776, 768, 864, 856)
+        $g.DrawLine($x, 864, 768, 776, 856)
+        $x.Dispose()
+    }
+}
+
 function Get-Scaled([int]$size) {
     # Draw large and scale down so small sizes stay smooth.
-    $big = New-IconBitmap ([math]::Max($size * 4, 256)) $true
+    $big = New-IconBitmap ([math]::Max($size * 4, 256)) $true ($size -le 32)
     $small = [System.Drawing.Bitmap]::new($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g = [System.Drawing.Graphics]::FromImage($small)
     $g.InterpolationMode = 'HighQualityBicubic'
